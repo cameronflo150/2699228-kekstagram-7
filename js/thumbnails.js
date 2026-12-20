@@ -1,7 +1,18 @@
 const picturesContainer = document.querySelector('.pictures');
 const pictureTemplate = document.querySelector('#picture').content.querySelector('.picture');
 
+// удаляет ранее отрисованные миниатюры
+const clearThumbnails = () => {
+  const pictures = picturesContainer.querySelectorAll('.picture');
+
+  for (let i = 0; i < pictures.length; i++) {
+    pictures[i].remove();
+  }
+};
+
 const renderThumbnails = (photos, onThumbnailClick) => {
+  clearThumbnails();
+
   const fragment = document.createDocumentFragment();
 
   for (let i = 0; i < photos.length; i++) {
