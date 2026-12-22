@@ -5,6 +5,8 @@ import { showSuccessMessage, showErrorMessage } from './messages.js';
 
 const MAX_HASHTAGS = 5;
 const MAX_COMMENT_LENGTH = 140;
+const FILE_TYPES = ['jpg', 'jpeg', 'png', 'gif', 'webp'];
+const DEFAULT_PREVIEW = 'img/upload-default-image.jpg';
 
 const form = document.querySelector('.img-upload__form');
 const fileInput = form.querySelector('.img-upload__input');
@@ -13,6 +15,8 @@ const cancelButton = form.querySelector('.img-upload__cancel');
 const hashtagsField = form.querySelector('.text__hashtags');
 const commentField = form.querySelector('.text__description');
 const submitButton = form.querySelector('.img-upload__submit');
+const previewImage = form.querySelector('.img-upload__preview img');
+const effectsPreviews = form.querySelectorAll('.effects__preview');
 
 const pristine = new Pristine(form, {
   classTo: 'img-upload__field-wrapper',
@@ -80,6 +84,15 @@ const closeForm = () => {
   pristine.reset();
   resetScale();
   resetEffects();
+
+  if (previewImage.src.startsWith('blob:')) {
+    URL.revokeObjectURL(previewImage.src);
+  }
+  previewImage.src = DEFAULT_PREVIEW;
+
+  for (let i = 0; i < effectsPreviews.length; i++) {
+    effectsPreviews[i].style.backgroundImage = '';
+  }
 };
 
 function onDocumentKeydown(evt) {
@@ -99,7 +112,32 @@ const openForm = () => {
   document.addEventListener('keydown', onDocumentKeydown);
 };
 
-fileInput.addEventListener('change', openForm);
+fileInput.addEventListener('change', () => {
+  const file = fileInput.files[0];
+
+  if (!file) {
+    return;
+  }
+
+  const fileName = file.name.toLowerCase();
+  const isImage = FILE_TYPES.some((type) => fileName.endsWith(`.${type}`));
+
+  if (!isImage) {
+    fileInput.value = '';
+    return;
+  }
+
+  const imageUrl = URL.createObjectURL(file);
+
+  previewImage.src = imageUrl;
+
+  for (let i = 0; i < effectsPreviews.length; i++) {
+    effectsPreviews[i].style.backgroundImage = `url(${imageUrl})`;
+  }
+
+  openForm();
+});
+
 cancelButton.addEventListener('click', closeForm);
 
 form.addEventListener('submit', (evt) => {
