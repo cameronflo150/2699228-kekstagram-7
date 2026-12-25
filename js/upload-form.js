@@ -1,155 +1,132 @@
-import { resetScale } from './scale.js';
-import { resetEffects } from './effects.js';
+import { initScale, destroyScale } from './scale.js';
+import { initEffects, destroyEffects } from './effects.js';
 import { sendData } from './api.js';
-import { showSuccessMessage, showErrorMessage } from './messages.js';
+import { showSuccessMessage, showErrorMessage, isMessageShown } from './messages.js';
+import { isEscapeKey } from './keyboard.js';
 
 const MAX_HASHTAGS = 5;
+const MIN_HASHTAG_LENGTH = 2;
+const MAX_HASHTAG_LENGTH = 20;
 const MAX_COMMENT_LENGTH = 140;
 const FILE_TYPES = ['jpg', 'jpeg', 'png', 'gif', 'webp'];
 const DEFAULT_PREVIEW = 'img/upload-default-image.jpg';
+// решётка + от 1 до 19 букв или цифр
+const HASHTAG_PATTERN = new RegExp(
+  `^#[a-zа-яё0-9]{${MIN_HASHTAG_LENGTH - 1},${MAX_HASHTAG_LENGTH - 1}}$`,
+  'i'
+);
 
-const form = document.querySelector('.img-upload__form');
-const fileInput = form.querySelector('.img-upload__input');
-const overlay = form.querySelector('.img-upload__overlay');
-const cancelButton = form.querySelector('.img-upload__cancel');
-const hashtagsField = form.querySelector('.text__hashtags');
-const commentField = form.querySelector('.text__description');
-const submitButton = form.querySelector('.img-upload__submit');
-const previewImage = form.querySelector('.img-upload__preview img');
-const effectsPreviews = form.querySelectorAll('.effects__preview');
+const formElement = document.querySelector('.img-upload__form');
+const fileInputElement = formElement.querySelector('.img-upload__input');
+const overlayElement = formElement.querySelector('.img-upload__overlay');
+const cancelButtonElement = formElement.querySelector('.img-upload__cancel');
+const hashtagsFieldElement = formElement.querySelector('.text__hashtags');
+const commentFieldElement = formElement.querySelector('.text__description');
+const submitButtonElement = formElement.querySelector('.img-upload__submit');
+const previewImageElement = formElement.querySelector('.img-upload__preview img');
+const effectPreviewElements = formElement.querySelectorAll('.effects__preview');
 
-const pristine = new Pristine(form, {
+const pristine = new Pristine(formElement, {
   classTo: 'img-upload__field-wrapper',
   errorTextParent: 'img-upload__field-wrapper',
   errorTextClass: 'img-upload__error',
 });
 
+let previewUrl = null;
+
 // превращает строку в массив хэш-тегов в нижнем регистре
-const getHashtags = (value) => {
-  const parts = value.trim().toLowerCase().split(' ');
-  const hashtags = [];
+const getHashtags = (value) => value
+  .trim()
+  .toLowerCase()
+  .split(' ')
+  .filter((hashtag) => hashtag !== '');
 
-  for (let i = 0; i < parts.length; i++) {
-    if (parts[i] !== '') {
-      hashtags.push(parts[i]);
-    }
-  }
-
-  return hashtags;
-};
-
-const validateHashtagFormat = (value) => {
-  const hashtags = getHashtags(value);
-
-  for (let i = 0; i < hashtags.length; i++) {
-    if (!/^#[a-zа-яё0-9]{1,19}$/i.test(hashtags[i])) {
-      return false;
-    }
-  }
-
-  return true;
-};
+const validateHashtagFormat = (value) => getHashtags(value)
+  .every((hashtag) => HASHTAG_PATTERN.test(hashtag));
 
 const validateHashtagsCount = (value) => getHashtags(value).length <= MAX_HASHTAGS;
 
 const validateHashtagsUnique = (value) => {
   const hashtags = getHashtags(value);
 
-  for (let i = 0; i < hashtags.length; i++) {
-    if (hashtags.indexOf(hashtags[i]) !== i) {
-      return false;
-    }
-  }
-
-  return true;
+  return new Set(hashtags).size === hashtags.length;
 };
 
 const validateComment = (value) => value.length <= MAX_COMMENT_LENGTH;
 
 pristine.addValidator(
-  hashtagsField,
+  hashtagsFieldElement,
   validateHashtagFormat,
-  'Хэш-тег начинается с #, содержит только буквы и цифры, длина от 2 до 20 символов, теги разделяются пробелами'
+  `Хэш-тег начинается с #, содержит только буквы и цифры, длина от ${MIN_HASHTAG_LENGTH} до ${MAX_HASHTAG_LENGTH} символов, теги разделяются пробелами`
 );
-pristine.addValidator(hashtagsField, validateHashtagsCount, `Не больше ${MAX_HASHTAGS} хэш-тегов`);
-pristine.addValidator(hashtagsField, validateHashtagsUnique, 'Хэш-теги не должны повторяться');
-pristine.addValidator(commentField, validateComment, `Не больше ${MAX_COMMENT_LENGTH} символов`);
+pristine.addValidator(hashtagsFieldElement, validateHashtagsCount, `Не больше ${MAX_HASHTAGS} хэш-тегов`);
+pristine.addValidator(hashtagsFieldElement, validateHashtagsUnique, 'Хэш-теги не должны повторяться');
+pristine.addValidator(commentFieldElement, validateComment, `Не больше ${MAX_COMMENT_LENGTH} символов`);
+
+const isImageFile = (file) => {
+  const fileName = file.name.toLowerCase();
+
+  return FILE_TYPES.some((type) => fileName.endsWith(`.${type}`));
+};
+
+const showPreview = (file) => {
+  previewUrl = URL.createObjectURL(file);
+  previewImageElement.src = previewUrl;
+
+  effectPreviewElements.forEach((effectPreviewElement) => {
+    effectPreviewElement.style.backgroundImage = `url(${previewUrl})`;
+  });
+};
+
+const resetPreview = () => {
+  if (previewUrl !== null) {
+    URL.revokeObjectURL(previewUrl);
+    previewUrl = null;
+  }
+
+  previewImageElement.src = DEFAULT_PREVIEW;
+
+  effectPreviewElements.forEach((effectPreviewElement) => {
+    effectPreviewElement.style.backgroundImage = '';
+  });
+};
 
 const closeForm = () => {
-  overlay.classList.add('hidden');
+  overlayElement.classList.add('hidden');
   document.body.classList.remove('modal-open');
+
   document.removeEventListener('keydown', onDocumentKeydown);
+  cancelButtonElement.removeEventListener('click', closeForm);
+  formElement.removeEventListener('submit', onFormSubmit);
 
-  form.reset();
+  // reset() возвращает полям значения из разметки, поэтому масштаб и эффекты сбрасываем после него
+  formElement.reset();
   pristine.reset();
-  resetScale();
-  resetEffects();
-
-  if (previewImage.src.startsWith('blob:')) {
-    URL.revokeObjectURL(previewImage.src);
-  }
-  previewImage.src = DEFAULT_PREVIEW;
-
-  for (let i = 0; i < effectsPreviews.length; i++) {
-    effectsPreviews[i].style.backgroundImage = '';
-  }
+  destroyScale();
+  destroyEffects();
+  resetPreview();
 };
 
 function onDocumentKeydown(evt) {
   const isTextFieldActive =
-    document.activeElement === hashtagsField || document.activeElement === commentField;
-  const isErrorShown = document.querySelector('.error') !== null;
+    document.activeElement === hashtagsFieldElement || document.activeElement === commentFieldElement;
 
-  if (evt.key === 'Escape' && !isTextFieldActive && !isErrorShown) {
+  if (isEscapeKey(evt) && !isTextFieldActive && !isMessageShown()) {
     evt.preventDefault();
     closeForm();
   }
 }
 
-const openForm = () => {
-  overlay.classList.remove('hidden');
-  document.body.classList.add('modal-open');
-  document.addEventListener('keydown', onDocumentKeydown);
-};
-
-fileInput.addEventListener('change', () => {
-  const file = fileInput.files[0];
-
-  if (!file) {
-    return;
-  }
-
-  const fileName = file.name.toLowerCase();
-  const isImage = FILE_TYPES.some((type) => fileName.endsWith(`.${type}`));
-
-  if (!isImage) {
-    fileInput.value = '';
-    return;
-  }
-
-  const imageUrl = URL.createObjectURL(file);
-
-  previewImage.src = imageUrl;
-
-  for (let i = 0; i < effectsPreviews.length; i++) {
-    effectsPreviews[i].style.backgroundImage = `url(${imageUrl})`;
-  }
-
-  openForm();
-});
-
-cancelButton.addEventListener('click', closeForm);
-
-form.addEventListener('submit', (evt) => {
+function onFormSubmit(evt) {
   evt.preventDefault();
 
   if (!pristine.validate()) {
     return;
   }
 
-  submitButton.disabled = true;
+  submitButtonElement.disabled = true;
 
-  sendData(new FormData(form))
+  sendData(new FormData(formElement))
     .then(() => {
       closeForm();
       showSuccessMessage();
@@ -158,6 +135,36 @@ form.addEventListener('submit', (evt) => {
       showErrorMessage();
     })
     .finally(() => {
-      submitButton.disabled = false;
+      submitButtonElement.disabled = false;
     });
-});
+}
+
+const openForm = () => {
+  overlayElement.classList.remove('hidden');
+  document.body.classList.add('modal-open');
+
+  document.addEventListener('keydown', onDocumentKeydown);
+  cancelButtonElement.addEventListener('click', closeForm);
+  formElement.addEventListener('submit', onFormSubmit);
+
+  initScale();
+  initEffects();
+};
+
+const onFileInputChange = () => {
+  const file = fileInputElement.files[0];
+
+  if (!file) {
+    return;
+  }
+
+  if (!isImageFile(file)) {
+    fileInputElement.value = '';
+    return;
+  }
+
+  showPreview(file);
+  openForm();
+};
+
+fileInputElement.addEventListener('change', onFileInputChange);

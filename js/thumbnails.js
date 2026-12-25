@@ -1,13 +1,28 @@
-const picturesContainer = document.querySelector('.pictures');
-const pictureTemplate = document.querySelector('#picture').content.querySelector('.picture');
+const picturesContainerElement = document.querySelector('.pictures');
+const pictureTemplateElement = document.querySelector('#picture').content.querySelector('.picture');
 
 // удаляет ранее отрисованные миниатюры
 const clearThumbnails = () => {
-  const pictures = picturesContainer.querySelectorAll('.picture');
+  picturesContainerElement.querySelectorAll('.picture').forEach((pictureElement) => {
+    pictureElement.remove();
+  });
+};
 
-  for (let i = 0; i < pictures.length; i++) {
-    pictures[i].remove();
-  }
+const createThumbnail = (photo, onThumbnailClick) => {
+  const pictureElement = pictureTemplateElement.cloneNode(true);
+  const imageElement = pictureElement.querySelector('.picture__img');
+
+  imageElement.src = photo.url;
+  imageElement.alt = photo.description;
+  pictureElement.querySelector('.picture__likes').textContent = photo.likes;
+  pictureElement.querySelector('.picture__comments').textContent = photo.comments.length;
+
+  pictureElement.addEventListener('click', (evt) => {
+    evt.preventDefault();
+    onThumbnailClick(photo);
+  });
+
+  return pictureElement;
 };
 
 const renderThumbnails = (photos, onThumbnailClick) => {
@@ -15,25 +30,11 @@ const renderThumbnails = (photos, onThumbnailClick) => {
 
   const fragment = document.createDocumentFragment();
 
-  for (let i = 0; i < photos.length; i++) {
-    const photo = photos[i];
-    const picture = pictureTemplate.cloneNode(true);
-    const image = picture.querySelector('.picture__img');
+  photos.forEach((photo) => {
+    fragment.appendChild(createThumbnail(photo, onThumbnailClick));
+  });
 
-    image.src = photo.url;
-    image.alt = photo.description;
-    picture.querySelector('.picture__likes').textContent = photo.likes;
-    picture.querySelector('.picture__comments').textContent = photo.comments.length;
-
-    picture.addEventListener('click', (evt) => {
-      evt.preventDefault();
-      onThumbnailClick(photo);
-    });
-
-    fragment.appendChild(picture);
-  }
-
-  picturesContainer.appendChild(fragment);
+  picturesContainerElement.appendChild(fragment);
 };
 
 export { renderThumbnails };

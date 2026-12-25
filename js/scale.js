@@ -3,30 +3,37 @@ const SCALE_MIN = 25;
 const SCALE_MAX = 100;
 const SCALE_DEFAULT = 100;
 
-const smallerButton = document.querySelector('.scale__control--smaller');
-const biggerButton = document.querySelector('.scale__control--bigger');
-const scaleInput = document.querySelector('.scale__control--value');
-const previewImage = document.querySelector('.img-upload__preview img');
+const smallerButtonElement = document.querySelector('.scale__control--smaller');
+const biggerButtonElement = document.querySelector('.scale__control--bigger');
+const scaleInputElement = document.querySelector('.scale__control--value');
+const previewImageElement = document.querySelector('.img-upload__preview img');
 
 let currentScale = SCALE_DEFAULT;
 
 const applyScale = (value) => {
   currentScale = value;
-  scaleInput.value = `${value}%`;
-  previewImage.style.transform = `scale(${value / 100})`;
+  scaleInputElement.value = `${value}%`;
+  previewImageElement.style.transform = `scale(${value / SCALE_MAX})`;
 };
 
-smallerButton.addEventListener('click', () => {
+const onSmallerButtonClick = () => {
   applyScale(Math.max(currentScale - SCALE_STEP, SCALE_MIN));
-});
+};
 
-biggerButton.addEventListener('click', () => {
+const onBiggerButtonClick = () => {
   applyScale(Math.min(currentScale + SCALE_STEP, SCALE_MAX));
-});
+};
 
-const resetScale = () => applyScale(SCALE_DEFAULT);
+const initScale = () => {
+  applyScale(SCALE_DEFAULT);
+  smallerButtonElement.addEventListener('click', onSmallerButtonClick);
+  biggerButtonElement.addEventListener('click', onBiggerButtonClick);
+};
 
-// при загрузке модуля заменяем 55% из разметки на значение по умолчанию
-resetScale();
+const destroyScale = () => {
+  smallerButtonElement.removeEventListener('click', onSmallerButtonClick);
+  biggerButtonElement.removeEventListener('click', onBiggerButtonClick);
+  applyScale(SCALE_DEFAULT);
+};
 
-export { resetScale };
+export { initScale, destroyScale };

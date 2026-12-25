@@ -5,13 +5,17 @@ import { initFilters } from './filters.js';
 import { showDataError } from './messages.js';
 import './upload-form.js';
 
+const DATA_ERROR_TEXT = 'Не удалось загрузить фотографии. Попробуйте обновить страницу';
+
+const renderPhotos = (photos) => {
+  renderThumbnails(photos, openBigPicture);
+};
+
 getData()
   .then((photos) => {
-    renderThumbnails(photos, openBigPicture);
-    initFilters(photos, (filteredPhotos) => {
-      renderThumbnails(filteredPhotos, openBigPicture);
-    });
+    renderPhotos(photos);
+    initFilters(photos, renderPhotos);
   })
   .catch(() => {
-    showDataError('Не удалось загрузить фотографии. Попробуйте обновить страницу');
+    showDataError(DATA_ERROR_TEXT);
   });

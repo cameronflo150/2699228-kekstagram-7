@@ -2,67 +2,63 @@ const RANDOM_PHOTOS_COUNT = 10;
 const RERENDER_DELAY = 500;
 const ACTIVE_CLASS = 'img-filters__button--active';
 
-const filtersBlock = document.querySelector('.img-filters');
-const filtersForm = filtersBlock.querySelector('.img-filters__form');
+const FilterId = {
+  DEFAULT: 'filter-default',
+  RANDOM: 'filter-random',
+  DISCUSSED: 'filter-discussed',
+};
+
+const filtersElement = document.querySelector('.img-filters');
+const filtersFormElement = filtersElement.querySelector('.img-filters__form');
 
 // 10 случайных не повторяющихся фотографий
-const getRandomPhotos = (photos) => {
-  const copy = photos.slice();
-
-  // перемешивание Фишера-Йейтса
-  for (let i = copy.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    const temp = copy[i];
-    copy[i] = copy[j];
-    copy[j] = temp;
-  }
-
-  return copy.slice(0, RANDOM_PHOTOS_COUNT);
-};
+const getRandomPhotos = (photos) => photos
+  .map((photo) => ({ photo, sortKey: Math.random() }))
+  .sort((firstItem, secondItem) => firstItem.sortKey - secondItem.sortKey)
+  .map((item) => item.photo)
+  .slice(0, RANDOM_PHOTOS_COUNT);
 
 // по убыванию количества комментариев
 const getDiscussedPhotos = (photos) => photos
   .slice()
-  .sort((a, b) => b.comments.length - a.comments.length);
+  .sort((firstPhoto, secondPhoto) => secondPhoto.comments.length - firstPhoto.comments.length);
 
-const getFilteredPhotos = (photos, filterId) => {
-  if (filterId === 'filter-random') {
-    return getRandomPhotos(photos);
-  }
-
-  if (filterId === 'filter-discussed') {
-    return getDiscussedPhotos(photos);
-  }
-
-  return photos;
-};
-
-// устранение дребезга: функция сработает через delay после последнего вызова
+// устранение дребезга: колбэк сработает через delay после последнего вызова
 const debounce = (callback, delay) => {
   let timeoutId;
 
-  return (...args) => {
+  return (photos) => {
     clearTimeout(timeoutId);
-    timeoutId = setTimeout(() => callback(...args), delay);
+    timeoutId = setTimeout(() => callback(photos), delay);
   };
 };
 
 const initFilters = (photos, onFilterChange) => {
-  filtersBlock.classList.remove('img-filters--inactive');
+  // порядок «обсуждаемых» не меняется, поэтому считаем его один раз
+  const discussedPhotos = getDiscussedPhotos(photos);
+  const photosGetters = {
+    [FilterId.DEFAULT]: () => photos,
+    [FilterId.RANDOM]: () => getRandomPhotos(photos),
+    [FilterId.DISCUSSED]: () => discussedPhotos,
+  };
+  const debouncedFilterChange = debounce(onFilterChange, RERENDER_DELAY);
 
-  const debouncedChange = debounce(onFilterChange, RERENDER_DELAY);
+  let activeButtonElement = filtersFormElement.querySelector(`.${ACTIVE_CLASS}`);
 
-  filtersForm.addEventListener('click', (evt) => {
-    const button = evt.target.closest('.img-filters__button');
+  filtersElement.classList.remove('img-filters--inactive');
 
-    if (button === null || button.classList.contains(ACTIVE_CLASS)) {
+  filtersFormElement.addEventListener('click', (evt) => {
+    const buttonElement = evt.target.closest('.img-filters__button');
+
+    if (buttonElement === null || buttonElement === activeButtonElement) {
       return;
     }
 
-    filtersForm.querySelector(`.${ACTIVE_CLASS}`).classList.remove(ACTIVE_CLASS);
-    button.classList.add(ACTIVE_CLASS);
+    activeButtonElement.classList.remove(ACTIVE_CLASS);
+    buttonElement.classList.add(ACTIVE_CLASS);
+    activeButtonElement = buttonElement;
 
-    debouncedChange(getFilteredPhotos(photos, button.id));
+    debouncedFilterChange(photosGetters[buttonElement.id]());
   });
 };
 
